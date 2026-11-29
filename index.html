@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Indochina Bombing</title>
+<meta name="description" content="Animated map of 1.6 million US bombing records over Laos, Cambodia and Vietnam, 1965 to 1973.">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="data.js"></script>
+<style>
+:root{--bg:#141414;--fg:#ececec;--muted:#a3a3a3;--line:#3a3a3a;--panel:rgba(20,20,20,.94);--red:#e0443e}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:14px/1.45 -apple-system,"Segoe UI",Arial,sans-serif}
+#map{position:absolute;top:0;left:0;right:0;bottom:130px;background:#1b1b1b}
+#panel{position:absolute;left:0;right:0;bottom:0;height:130px;background:var(--panel);border-top:1px solid var(--line);display:flex;flex-direction:column;padding:6px 16px 8px;box-sizing:border-box}
+#row{display:flex;align-items:center;gap:10px}
+#date{font:700 24px/1 Georgia,serif;width:120px;flex:none;white-space:nowrap}
+#slider{flex:1;min-width:0}
+#count{color:var(--muted);font-size:13px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#chart{flex:1;width:100%;margin-top:4px;cursor:pointer;touch-action:none}
+button{font:13px sans-serif;padding:5px 10px;border:1px solid #666;border-radius:6px;background:#262626;color:var(--fg);cursor:pointer;min-height:36px}
+a{color:#8fc1ff}
+#title{position:absolute;top:10px;left:56px;z-index:500;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 12px;width:min(340px,calc(100vw - 90px));box-sizing:border-box}
+#title h1{font:700 17px/1.2 Georgia,serif;margin:0 0 4px}
+#title p{font-size:12.5px;color:var(--muted);margin:0 0 6px}
+@media (max-width:700px){
+  html,body{height:auto} body{display:flex;flex-direction:column}
+  #map{position:sticky;top:0;bottom:auto;height:50vh;height:50svh;flex:none;order:1;z-index:1100}
+  #panel{position:sticky;top:50vh;top:50svh;flex:none;order:2;z-index:1100}
+  #date{font-size:20px;width:100px}
+  #title{position:static;order:3;width:auto;border:0;border-radius:0;padding:12px 16px 24px}
+}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="title">
+  <h1>Indochina Bombing, 1965&ndash;1973</h1>
+  <p>1.6 million US bombing records over Laos, Cambodia and Vietnam, month by month. Each red circle is a 0.1&deg; cell (about 11 km), sized by the records that month; earlier months stay faintly visible.</p>
+  <p><b>Source:</b> US National Archives combat records (CACTA 1965&ndash;70, SEADAB 1970&ndash;75), compiled by the US Defense Security Cooperation Agency for humanitarian demining and supplied by Mango Maps. Each record is an ordnance load on a mission, not a sortie. No records for 1974; the 86 from 1975 are left out. A first, basic version: a fuller map is planned.</p>
+  <p>By Wil Waters. <a href="https://github.com/wilfredwaters/indochina-bombing" target="_blank" rel="noopener">Code on GitHub</a></p>
+</div>
+<div id="panel">
+  <div id="row"><button id="play" aria-label="Play">&#9654; Play</button><span id="date"></span><input id="slider" type="range" min="0" value="0" aria-label="Month"></div>
+  <div id="count"></div>
+  <svg id="chart" role="img" aria-label="Bombing records per month, 1965 to 1973"></svg>
+</div>
+<script>
+// Monthly animation of bombing records on a 0.1-degree grid. Data: data.js.
+(function(){
+var MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+var FIRST = 9, LAST = 107;      // Oct 1965 to Dec 1973, months since Jan 1965
+var PLAY_MS = 450;              // per month
+var MEMORY = 'rgba(224,68,62,.06)';
+function $(id){ return document.getElementById(id); }
+function label(m){ return MONTHS[m % 12] + ' ' + (1965 + Math.floor(m / 12)); }
+
+// Index cells by month: byMonth[m] = [[lat, lon, records], ...].
+var byMonth = {}, perMonth = {};
+for (var i = 0; i < CELLS.length; i += 4){
+  var m = CELLS[i];
+  (byMonth[m] = byMonth[m] || []).push([CELLS[i+1] / 10, CELLS[i+2] / 10, CELLS[i+3]]);
+  perMonth[m] = (perMonth[m] || 0) + CELLS[i+3];
+}
+
+var map = L.map('map', {preferCanvas:true, zoomSnap:.25}).fitBounds([[8.5, 101.5], [23, 110]]);
+L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {maxZoom:12,
+  attribution:'Esri, HERE, Garmin, &copy; OpenStreetMap contributors | Data: NARA via DSCA-HAMA'}).addTo(map);
+var canvas = L.canvas({padding:.2});
+var past = L.layerGroup().addTo(map), now = L.layerGroup().addTo(map);
+var month = FIRST, drawnUpTo = FIRST - 1, total = 0;
+
+function addPast(m){
+  (byMonth[m] || []).forEach(function(c){
+    L.circleMarker([c[0], c[1]], {renderer:canvas, radius:2, stroke:false, fillColor:MEMORY, fillOpacity:1, interactive:false}).addTo(past);
+  });
+}
+
+function setMonth(m){
+  m = Math.max(FIRST, Math.min(LAST, m));
+  // Faint memory of all earlier months; rebuilt only when jumping backward.
+  if (m - 1 < drawnUpTo){ past.clearLayers(); drawnUpTo = FIRST - 1; }
+  while (drawnUpTo < m - 1){ addPast(++drawnUpTo); }
+  now.clearLayers();
+  (byMonth[m] || []).forEach(function(c){
+    L.circleMarker([c[0], c[1]], {renderer:canvas, radius:Math.min(12, 1.5 + Math.sqrt(c[2]) * .7), stroke:false, fillColor:'#e0443e', fillOpacity:.75, interactive:false}).addTo(now);
+  });
+  month = m;
+  $('slider').value = m;
+  $('date').textContent = label(m);
+  total = 0;
+  for (var k = FIRST; k <= m; k++){ total += perMonth[k] || 0; }
+  $('count').textContent = (perMonth[m] || 0).toLocaleString('en-US') + ' records this month · ' + total.toLocaleString('en-US') + ' since Oct 1965';
+  mark();
+}
+
+// Chart: records per month.
+var svg = $('chart'), NS = 'http://www.w3.org/2000/svg';
+var maxN = Math.max.apply(null, Object.keys(perMonth).map(function(k){ return perMonth[k]; }));
+function el(t, a){ var n = document.createElementNS(NS, t); for (var k in a){ n.setAttribute(k, a[k]); } return n; }
+function sx(m, w){ return 4 + (w - 8) * (m - FIRST) / (LAST - FIRST); }
+function draw(){
+  var w = svg.clientWidth, h = svg.clientHeight;
+  if (!w || !h){ return; }
+  svg.innerHTML = '';
+  var bw = Math.max(1, (w - 8) / (LAST - FIRST + 1) - 1);
+  for (var m = FIRST; m <= LAST; m++){
+    var v = perMonth[m] || 0, bh = (h - 16) * v / maxN;
+    svg.appendChild(el('rect', {x:sx(m, w), y:h - 14 - bh, width:bw, height:bh, fill:'#e0443e', opacity:.8}));
+    if (m % 12 === 0){ var t = el('text', {x:sx(m, w), y:h - 2, 'font-size':10, fill:'#aaa'}); t.textContent = 1965 + m / 12; svg.appendChild(t); }
+  }
+  svg.appendChild(el('line', {id:'cur', y1:0, y2:h - 14, stroke:'#fff', 'stroke-width':1.2}));
+  mark();
+}
+function mark(){ var c = svg.querySelector('#cur'); if (c){ var x = sx(month, svg.clientWidth) + 2; c.setAttribute('x1', x); c.setAttribute('x2', x); } }
+function pick(ev){ var r = svg.getBoundingClientRect(); setMonth(FIRST + Math.round((ev.clientX - r.left - 4) / (r.width - 8) * (LAST - FIRST))); }
+svg.addEventListener('pointerdown', function(ev){ stop(); pick(ev); svg.setPointerCapture(ev.pointerId); });
+svg.addEventListener('pointermove', function(ev){ if (ev.buttons){ pick(ev); } });
+if (window.ResizeObserver){ new ResizeObserver(draw).observe(svg); } else { window.addEventListener('resize', draw); }
+
+var timer = null;
+function stop(){ clearInterval(timer); timer = null; $('play').innerHTML = '&#9654; Play'; }
+$('play').addEventListener('click', function(){
+  if (timer){ stop(); return; }
+  if (month >= LAST){ setMonth(FIRST); }
+  $('play').innerHTML = '&#10074;&#10074; Pause';
+  timer = setInterval(function(){ if (month >= LAST){ stop(); return; } setMonth(month + 1); }, PLAY_MS);
+});
+$('slider').min = FIRST; $('slider').max = LAST;
+$('slider').addEventListener('input', function(){ stop(); setMonth(+this.value); });
+draw();
+setMonth(FIRST);
+})();
+</script>
+</body>
+</html>
