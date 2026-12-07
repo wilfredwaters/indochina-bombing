@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="locate.js"></script>
+<script src="dock.js"></script>
 <script src="data.js"></script>
 <style>
 /* Phone drag bar: hidden on desktop, where the sheet adds no box. */
@@ -83,7 +84,7 @@ a{color:#8fc1ff}
 (function(){
 var MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 var FIRST = 9, LAST = 107;      // Oct 1965 to Dec 1973, months since Jan 1965
-var PLAY_MS = 450;              // per month
+var PLAY_MS = 225;              // a month with bombing
 var MEMORY = 'rgba(224,68,62,.06)';
 function $(id){ return document.getElementById(id); }
 function label(m){ return MONTHS[m % 12] + ' ' + (1965 + Math.floor(m / 12)); }
@@ -96,6 +97,7 @@ for (var i = 0; i < CELLS.length; i += 4){
   perMonth[m] = (perMonth[m] || 0) + CELLS[i+3];
 }
 
+dock.panel({id:'title', side:'left', width:340, bottom:'130px'});
 var map = L.map('map', {preferCanvas:true, zoomSnap:.25}).fitBounds([[8.5, 101.5], [23, 110]]);
 L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {maxZoom:12,
   attribution:'Esri, HERE, Garmin, &copy; OpenStreetMap contributors | Data: NARA via DSCA-HAMA'}).addTo(map);
@@ -164,13 +166,20 @@ svg.addEventListener('pointerdown', function(ev){ stop(); pick(ev); svg.setPoint
 svg.addEventListener('pointermove', function(ev){ if (ev.buttons){ pick(ev); } });
 if (window.ResizeObserver){ new ResizeObserver(draw).observe(svg); } else { window.addEventListener('resize', draw); }
 
-var timer = null;
-function stop(){ clearInterval(timer); timer = null; $('play').innerHTML = '&#9654; Play'; }
+var timer = null, speed = dock.speed($('play'));
+// Quiet months, with nothing new to see, go by twice as fast.
+function wait(){ return (perMonth[month] ? PLAY_MS : PLAY_MS / 2) / speed(); }
+function step(){
+  if (month >= LAST){ stop(); return; }
+  setMonth(month + 1);
+  timer = setTimeout(step, wait());
+}
+function stop(){ clearTimeout(timer); timer = null; $('play').innerHTML = '&#9654; Play'; }
 $('play').addEventListener('click', function(){
   if (timer){ stop(); return; }
   if (month >= LAST){ setMonth(FIRST); }
   $('play').innerHTML = '&#10074;&#10074; Pause';
-  timer = setInterval(function(){ if (month >= LAST){ stop(); return; } setMonth(month + 1); }, PLAY_MS);
+  timer = setTimeout(step, wait());
 });
 $('slider').min = FIRST; $('slider').max = LAST;
 $('slider').addEventListener('input', function(){ stop(); setMonth(+this.value); });
