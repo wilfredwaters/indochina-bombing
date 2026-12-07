@@ -27,10 +27,17 @@ a{color:#8fc1ff}
 #title{position:absolute;top:10px;left:56px;z-index:500;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 12px;width:min(340px,calc(100vw - 90px));box-sizing:border-box}
 #title h1{font:700 17px/1.2 Georgia,serif;margin:0 0 4px}
 #title p{font-size:12.5px;color:var(--muted);margin:0 0 6px}
-#title .k{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0}
+#title .k{margin:4px 0}
+#title .cats{display:flex;gap:6px;flex-wrap:wrap}
 #title .k button{font:12px sans-serif;padding:3px 7px;border:1px solid var(--line);border-radius:5px;background:transparent;color:var(--fg);cursor:pointer}
 #title .k button[aria-pressed="false"]{opacity:.4;text-decoration:line-through}
 #title .k i{display:inline-block;margin-right:5px;border-radius:50%;background:#e0443e;vertical-align:middle}
+/* Layer list: a checkbox per layer; its categories fold away while it is off. */
+.lay label{display:flex;gap:7px;align-items:center;min-height:26px;font-size:13px;cursor:pointer}
+.lay input{flex:none;width:16px;height:16px;margin:0}
+.lay .cats{margin:0 0 4px 23px}
+.lay label:has(input:not(:checked))+.cats{display:none}
+@media (max-width:700px){.lay label{min-height:36px}}
 @media (max-width:700px){
   :root{--mapH:50svh}
   html,body{height:100%;overflow:hidden}
@@ -55,8 +62,11 @@ a{color:#8fc1ff}
   <h1>Indochina Bombing, 1965&ndash;1973</h1>
   <p>1.6 million US bombing records over Laos, Cambodia and Vietnam, month by month. Each red circle is a 0.1&deg; cell (about 11 km), sized by the records that month; earlier months stay faintly visible.</p>
   <div class="k">
-    <button type="button" data-k="now" aria-pressed="true"><i style="width:10px;height:10px;opacity:.75"></i>This month</button>
-    <button type="button" data-k="past" aria-pressed="true"><i style="width:5px;height:5px;opacity:.5"></i>Earlier months</button>
+    <div class="lay"><label><input type="checkbox" data-layer="bombs" checked><span>Bombing records</span></label>
+    <div class="cats">
+      <button type="button" data-k="now" aria-pressed="true"><i style="width:10px;height:10px;opacity:.75"></i>This month</button>
+      <button type="button" data-k="past" aria-pressed="true"><i style="width:5px;height:5px;opacity:.5"></i>Earlier months</button>
+    </div></div>
   </div>
   <p><b>Source:</b> US National Archives combat records (CACTA 1965&ndash;70, SEADAB 1970&ndash;75), compiled by the US Defense Security Cooperation Agency for humanitarian demining and supplied by Mango Maps. Each record is an ordnance load on a mission, not a sortie. No records for 1974; the 86 from 1975 are left out. A first, basic version: a fuller map is planned.</p>
   <p>By Wil Waters. <a href="https://github.com/wilfredwaters/indochina-bombing" target="_blank" rel="noopener">Code on GitHub</a></p>
@@ -91,13 +101,17 @@ L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_D
   attribution:'Esri, HERE, Garmin, &copy; OpenStreetMap contributors | Data: NARA via DSCA-HAMA'}).addTo(map);
 locateMe(map, {zoom:function(){ return 9; }, area:[[8.5, 100], [23.5, 110]], place:'Laos, Cambodia and Vietnam'});
 var canvas = L.canvas({padding:.2});
-var past = L.layerGroup().addTo(map), now = L.layerGroup().addTo(map);
-// Legend entries switch their layer.
+var bombs = L.layerGroup().addTo(map);
+var past = L.layerGroup().addTo(bombs), now = L.layerGroup().addTo(bombs);
+// Layer list: the checkbox switches the layer, buttons its categories.
+document.querySelector('#title .k').onchange = function(e){
+  if(e.target.checked){ map.addLayer(bombs); } else { map.removeLayer(bombs); }
+};
 document.querySelector('#title .k').onclick = function(e){
   var b = e.target.closest('button');
   if(!b){ return; }
-  var layer = {now:now, past:past}[b.dataset.k], on = !map.hasLayer(layer);
-  if(on){ map.addLayer(layer); } else { map.removeLayer(layer); }
+  var layer = {now:now, past:past}[b.dataset.k], on = !bombs.hasLayer(layer);
+  if(on){ bombs.addLayer(layer); } else { bombs.removeLayer(layer); }
   b.setAttribute('aria-pressed', on);
 };
 var month = FIRST, drawnUpTo = FIRST - 1, total = 0;
