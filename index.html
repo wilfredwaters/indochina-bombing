@@ -10,6 +10,8 @@
 <script src="locate.js"></script>
 <script src="dock.js"></script>
 <script src="data.js"></script>
+<script src="tour.js" defer></script>
+<script src="tour-steps.js" defer></script>
 <style>
 /* Phone drag bar: hidden on desktop, where the sheet adds no box. */
 #grab{display:none}
@@ -39,6 +41,15 @@ a{color:#8fc1ff}
 .lay .cats{margin:0 0 4px 23px}
 .lay label:has(input:not(:checked))+.cats{display:none}
 @media (max-width:700px){.lay label{min-height:36px}}
+/* Details: a docked panel on the right. Pointing at a cell previews it; a click keeps it. */
+#details{position:absolute;top:0;right:0;bottom:130px;width:300px;z-index:500;background:var(--panel);border-left:1px solid var(--line);box-sizing:border-box;padding:10px 14px;overflow:auto;font-size:13px}
+#details .hd{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+#details button{min-height:28px;padding:2px 8px;font-size:12px}
+#details.min #detIn{display:none}
+#detIn h3{font:700 15px Georgia,serif;margin:8px 0 4px}
+#detIn ol{list-style:none;margin:6px 0;padding:0}#detIn li{display:flex;justify-content:space-between;border-top:1px solid var(--line);padding:2px 0}
+#detIn li.now{color:#ff8a80;font-weight:700}
+#tourBtn{margin-top:4px}
 @media (max-width:700px){
   :root{--mapH:50svh}
   html,body{height:100%;overflow:hidden}
@@ -52,6 +63,7 @@ a{color:#8fc1ff}
   #panel{position:relative;flex:none;order:2;z-index:1100}
   #date{font-size:20px;width:100px}
   #title{position:static;order:3;width:auto;border:0;border-radius:0;padding:12px 16px 24px}
+  #details{position:static;order:4;width:auto;border:0;border-top:1px solid var(--line)}
 }
 </style>
 </head>
@@ -71,8 +83,10 @@ a{color:#8fc1ff}
     </div></div>
   </div>
   <p><b>Source:</b> US National Archives combat records (CACTA 1965&ndash;70, SEADAB 1970&ndash;75), compiled by the US Defense Security Cooperation Agency for humanitarian demining and supplied by Mango Maps. Each record is an ordnance load on a mission, not a sortie. No records for 1974; the 86 from 1975 are left out. A first, basic version: a fuller map is planned.</p>
+  <p><button id="tourBtn" type="button">Take the tour</button></p>
   <p>By Wil Waters. <a href="https://github.com/wilfredwaters/indochina-bombing" target="_blank" rel="noopener">Code on GitHub</a></p>
 </div>
+<div id="details"><div class="hd"><span>Details: point at the map, click to keep</span><button id="detMin" type="button" aria-expanded="true">Hide</button></div><div id="detIn"><p style="color:var(--muted)">Point at a red circle to see that cell's bombing records, month by month. Click to keep them here.</p></div></div>
 <div id="panel">
   <div id="row"><button id="play" aria-label="Play">&#9654; Play</button><span id="date"></span><input id="slider" type="range" min="0" value="0" aria-label="Month"></div>
   <div id="count"></div>
@@ -99,6 +113,7 @@ for (var i = 0; i < CELLS.length; i += 4){
 }
 
 dock.panel({id:'title', side:'left', width:340, bottom:'130px'});
+dock.panel({id:'details', side:'right', width:300, bottom:'130px'});
 var map = L.map('map', {preferCanvas:true, zoomSnap:.25}).fitBounds([[8.5, 101.5], [23, 110]]);
 L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {maxZoom:12,
   attribution:'Esri, HERE, Garmin, &copy; OpenStreetMap contributors | Data: NARA via DSCA-HAMA'}).addTo(map);
@@ -118,6 +133,38 @@ document.querySelector('#title .k').onclick = function(e){
   b.setAttribute('aria-pressed', on);
 };
 var month = FIRST, drawnUpTo = FIRST - 1, total = 0;
+
+// --- Details: one cell's records, every month to the date shown ---------------------
+// Cells sit on a 0.1-degree grid: the pointer's nearest grid point is its cell.
+var byCell = {};
+for (var j = 0; j < CELLS.length; j += 4){ (byCell[CELLS[j+1] + ',' + CELLS[j+2]] = byCell[CELLS[j+1] + ',' + CELLS[j+2]] || []).push([CELLS[j], CELLS[j+3]]); }
+var detOn = true, pinned = null, shown = null, ring = L.rectangle([[0, 0], [0, 0]], {color:'#fff', weight:2, fill:false, interactive:false});
+function cellAt(ll){ var k = Math.round(ll.lat * 10) + ',' + Math.round(ll.lng * 10); return byCell[k] ? k : null; }
+function cellHtml(k){
+  var p = k.split(','), lat = p[0] / 10, lon = p[1] / 10, list = byCell[k].filter(function(r){ return r[0] <= month; });
+  var head = '<h3>Cell ' + lat.toFixed(1) + '&deg; N, ' + lon.toFixed(1) + '&deg; E</h3><p style="color:var(--muted)">About 11 km across.' + (pinned ? ' Kept: click it again, or elsewhere, to let go.' : ' Click to keep it here.') + '</p>';
+  if(!list.length){ return head + '<p>No records here yet, to ' + label(month) + '.</p>'; }
+  var sum = list.reduce(function(a, r){ return a + r[1]; }, 0);
+  return head + '<p><b>' + sum.toLocaleString('en-US') + '</b> records in ' + list.length + (list.length > 1 ? ' months' : ' month') + ', to ' + label(month) + '. Newest first:</p><ol>'
+    + list.slice().reverse().map(function(r){ return '<li' + (r[0] === month ? ' class="now"' : '') + '><span>' + label(r[0]) + '</span><span>' + r[1].toLocaleString('en-US') + '</span></li>'; }).join('') + '</ol>';
+}
+function showCell(k){
+  shown = k;
+  if(!k){ map.removeLayer(ring); $('detIn').innerHTML = DET_HINT; return; }
+  var p = k.split(',');
+  ring.setBounds([[p[0] / 10 - .05, p[1] / 10 - .05], [+p[0] / 10 + .05, +p[1] / 10 + .05]]).addTo(map);
+  $('detIn').innerHTML = cellHtml(k);
+}
+var DET_HINT = $('detIn').innerHTML;
+map.on('mousemove', function(e){ if(detOn && !pinned){ var k = cellAt(e.latlng); if(k !== shown){ showCell(k); } } });
+map.on('mouseout', function(){ if(!pinned){ showCell(null); } });
+map.on('click', function(e){ var k = cellAt(e.latlng); pinned = k && k !== pinned ? k : null; showCell(pinned || k); });
+$('detMin').onclick = function(){
+  detOn = !detOn;
+  $('details').classList.toggle('min', !detOn);
+  this.textContent = detOn ? 'Hide' : 'Show';
+  this.setAttribute('aria-expanded', detOn);
+};
 
 function addPast(m){
   (byMonth[m] || []).forEach(function(c){
@@ -141,6 +188,7 @@ function setMonth(m){
   for (var k = FIRST; k <= m; k++){ total += perMonth[k] || 0; }
   $('count').textContent = (perMonth[m] || 0).toLocaleString('en-US') + ' records this month · ' + total.toLocaleString('en-US') + ' since Oct 1965';
   mark();
+  if(shown){ $('detIn').innerHTML = cellHtml(shown); }
 }
 
 // Chart: records per month.
@@ -186,6 +234,9 @@ $('slider').min = FIRST; $('slider').max = LAST;
 $('slider').addEventListener('input', function(){ stop(); setMonth(+this.value); });
 draw();
 setMonth(FIRST);
+// For the tour (tour-steps.js): set the scene each step explains.
+window.APP = {month:function(y, mo){ stop(); setMonth((y - 1965) * 12 + mo); }, cell:function(k){ pinned = k; showCell(k); },
+  reset:function(){ stop(); pinned = null; showCell(null); setMonth(FIRST); }};
 })();
 </script>
 <script>
