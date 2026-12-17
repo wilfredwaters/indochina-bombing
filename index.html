@@ -7,6 +7,8 @@
 <meta name="description" content="Animated map of 1.6 million US bombing records over Laos, Cambodia and Vietnam, 1965 to 1973.">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="i18n-km.js"></script>
+<script src="i18n.js" data-key="indochina-bombing-lang" data-lang="km"></script>
 <script src="locate.js"></script>
 <script src="dock.js"></script>
 <script src="data.js"></script>
@@ -50,6 +52,8 @@ a{color:#8fc1ff}
 #detIn ol{list-style:none;margin:6px 0;padding:0}#detIn li{display:flex;justify-content:space-between;border-top:1px solid var(--line);padding:2px 0}
 #detIn li.now{color:#ff8a80;font-weight:700}
 #tourBtn{margin-top:4px}
+#langBtn{float:right;margin:2px 0 0 8px;padding:2px 8px;font-size:12px;min-height:0}
+html.lang-km body{line-height:1.6}
 @media (max-width:700px){
   :root{--mapH:50svh}
   html,body{height:100%;overflow:hidden}
@@ -72,7 +76,7 @@ a{color:#8fc1ff}
 <button id="grab" type="button" aria-label="Drag or tap to resize the map"><span></span></button>
 <div id="sheet">
 <div id="title">
-  <a class="esj" href="https://wilfredwaters.github.io/gis-for-equity/" style="display:inline-block;margin:0 0 4px;font:600 12px/1.4 -apple-system,'Segoe UI',Arial,sans-serif;color:inherit;opacity:.8">&larr; Other ESJ Apps</a>
+  <a class="esj" href="https://wilfredwaters.github.io/gis-for-equity/" style="display:inline-block;margin:0 0 4px;font:600 12px/1.4 -apple-system,'Segoe UI',Arial,sans-serif;color:inherit;opacity:.8">&larr; Other ESJ Apps</a> <button id="langBtn" type="button" data-no-l lang="km">ខ្មែរ</button>
   <h1>Indochina Bombing, 1965&ndash;1973</h1>
   <p>1.6 million US bombing records over Laos, Cambodia and Vietnam, month by month. Each red circle is a 0.1&deg; cell (about 11 km), sized by the records that month; earlier months stay faintly visible.</p>
   <div class="k">
@@ -102,7 +106,8 @@ var FIRST = 9, LAST = 107;      // Oct 1965 to Dec 1973, months since Jan 1965
 var PLAY_MS = 225;              // a month with bombing
 var MEMORY = 'rgba(224,68,62,.06)';
 function $(id){ return document.getElementById(id); }
-function label(m){ return MONTHS[m % 12] + ' ' + (1965 + Math.floor(m / 12)); }
+function label(m){ return tr(MONTHS[m % 12] + ' ' + (1965 + Math.floor(m / 12))); }
+function num(n){ return n.toLocaleString('en-US'); }
 
 // Index cells by month: byMonth[m] = [[lat, lon, records], ...].
 var byMonth = {}, perMonth = {};
@@ -142,10 +147,10 @@ var detOn = true, pinned = null, shown = null, ring = L.rectangle([[0, 0], [0, 0
 function cellAt(ll){ var k = Math.round(ll.lat * 10) + ',' + Math.round(ll.lng * 10); return byCell[k] ? k : null; }
 function cellHtml(k){
   var p = k.split(','), lat = p[0] / 10, lon = p[1] / 10, list = byCell[k].filter(function(r){ return r[0] <= month; });
-  var head = '<h3>Cell ' + lat.toFixed(1) + '&deg; N, ' + lon.toFixed(1) + '&deg; E</h3><p style="color:var(--muted)">About 11 km across.' + (pinned ? ' Kept: click it again, or elsewhere, to let go.' : ' Click to keep it here.') + '</p>';
-  if(!list.length){ return head + '<p>No records here yet, to ' + label(month) + '.</p>'; }
+  var head = '<h3>' + tr('Cell {a}° N, {b}° E', {a:lat.toFixed(1), b:lon.toFixed(1)}) + '</h3><p style="color:var(--muted)">' + tr('About 11 km across.') + ' ' + (pinned ? tr('Kept: click it again, or elsewhere, to let go.') : tr('Click to keep it here.')) + '</p>';
+  if(!list.length){ return head + '<p>' + tr('No records here yet, to {d}.', {d:label(month)}) + '</p>'; }
   var sum = list.reduce(function(a, r){ return a + r[1]; }, 0);
-  return head + '<p><b>' + sum.toLocaleString('en-US') + '</b> records in ' + list.length + (list.length > 1 ? ' months' : ' month') + ', to ' + label(month) + '. Newest first:</p><ol>'
+  return head + '<p>' + tr(list.length > 1 ? '{n} records in {k} months, to {d}. Newest first:' : '{n} records in {k} month, to {d}. Newest first:', {n:'<b>' + num(sum) + '</b>', k:list.length, d:label(month)}) + '</p><ol>'
     + list.slice().reverse().map(function(r){ return '<li' + (r[0] === month ? ' class="now"' : '') + '><span>' + label(r[0]) + '</span><span>' + r[1].toLocaleString('en-US') + '</span></li>'; }).join('') + '</ol>';
 }
 function showCell(k){
@@ -162,7 +167,7 @@ map.on('click', function(e){ var k = cellAt(e.latlng); pinned = k && k !== pinne
 $('detMin').onclick = function(){
   detOn = !detOn;
   $('details').classList.toggle('min', !detOn);
-  this.textContent = detOn ? 'Hide' : 'Show';
+  this.textContent = tr(detOn ? 'Hide' : 'Show');
   this.setAttribute('aria-expanded', detOn);
 };
 
@@ -186,7 +191,7 @@ function setMonth(m){
   $('date').textContent = label(m);
   total = 0;
   for (var k = FIRST; k <= m; k++){ total += perMonth[k] || 0; }
-  $('count').textContent = (perMonth[m] || 0).toLocaleString('en-US') + ' records this month · ' + total.toLocaleString('en-US') + ' since Oct 1965';
+  $('count').textContent = tr('{n} records this month · {t} since {d}', {n:num(perMonth[m] || 0), t:num(total), d:label(FIRST)});
   mark();
   if(shown){ $('detIn').innerHTML = cellHtml(shown); }
 }
@@ -223,11 +228,11 @@ function step(){
   setMonth(month + 1);
   timer = setTimeout(step, wait());
 }
-function stop(){ clearTimeout(timer); timer = null; $('play').innerHTML = '&#9654; Play'; }
+function stop(){ clearTimeout(timer); timer = null; $('play').textContent = '\u25B6 ' + tr('Play'); }
 $('play').addEventListener('click', function(){
   if (timer){ stop(); return; }
   if (month >= LAST){ setMonth(FIRST); }
-  $('play').innerHTML = '&#10074;&#10074; Pause';
+  $('play').textContent = '\u275A\u275A ' + tr('Pause');
   timer = setTimeout(step, wait());
 });
 $('slider').min = FIRST; $('slider').max = LAST;
@@ -235,6 +240,8 @@ $('slider').addEventListener('input', function(){ stop(); setMonth(+this.value);
 draw();
 setMonth(FIRST);
 // For the tour (tour-steps.js): set the scene each step explains.
+if(LANG === 'km'){ $('langBtn').textContent = 'English'; $('langBtn').lang = 'en'; }
+$('langBtn').onclick = function(){ setLang(LANG === 'km' ? 'en' : 'km'); };
 window.APP = {month:function(y, mo){ stop(); setMonth((y - 1965) * 12 + mo); }, cell:function(k){ pinned = k; showCell(k); },
   reset:function(){ stop(); pinned = null; showCell(null); setMonth(FIRST); }};
 })();
